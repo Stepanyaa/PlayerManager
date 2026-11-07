@@ -30,7 +30,7 @@ import java.util.logging.Level;
 
 public class OfflineInventoryManager implements Listener {
 
-    public static final int STORAGE_SIZE = 41; // 36 main + 4 armor + 1 offhand
+    public static final int STORAGE_SIZE = 41;
     public static final int ENDER_SIZE = 27;
 
     private final Plugin plugin;

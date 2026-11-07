@@ -1,27 +1,3 @@
-/**
- * MIT License
- *
- * PlayerManager
- * Copyright (c) 2025 Stepanyaa
- *
- * Permission is hereby granted, free of charge, to any person obtaining a copy
- * of this software and associated documentation files (the "Software"), to deal
- * in the Software without restriction, including without limitation the rights
- * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
- * copies of the Software, and to permit persons to whom the Software is
- * furnished to do so, subject to the following conditions:
- *
- * The above copyright notice and this permission notice shall be included in all
- * copies or substantial portions of the Software.
- *
- * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
- * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
- * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
- * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
- * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
- * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
- * SOFTWARE.
- */
 package ru.stepanyaa.playerManager;
 
 import com.google.gson.JsonArray;
@@ -57,7 +33,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class MessageManager {
 
     private static final String MODRINTH_API_URL = "https://api.modrinth.com/v2/project/player_manager/version";
-    private static final String CURRENT_VERSION = "2.0.0";
+    private static final String CURRENT_VERSION = "2.1.0";
     private static final String[] SUPPORTED_LOCALES =
             {"en_us", "ru_ru", "de_de", "fr_fr", "tr_tr", "pl_pl", "pt_br"};
     private static final Map<String, String> LEGACY_FILES = new LinkedHashMap<>();
@@ -105,18 +81,20 @@ public class MessageManager {
 
     public void init() {
         migrateLegacyFiles();
+        updateConfigFile();
+        plugin.reloadConfig();
         loadSettings();
         loadLocales();
         updateMessagesFiles();
-        updateConfigFile();
         isFirstEnable = false;
     }
 
     public void reload() {
         migrateLegacyFiles();
+        updateConfigFile();
+        plugin.reloadConfig();
         loadSettings();
         loadLocales();
-        updateConfigFile();
         updateMessagesFiles();
         cacheOnlinePlayerLocales();
     }
@@ -280,7 +258,7 @@ public class MessageManager {
         } catch (Throwable ignored) {
         }
         try {
-            Object spigot = player.spigot();
+            Object spigot = Player.class.getMethod("spigot").invoke(player);
             Method method = spigot.getClass().getMethod("getLocale");
             Object value = method.invoke(spigot);
             if (value != null) {
@@ -365,6 +343,16 @@ public class MessageManager {
         return text.isEmpty() ? null : text;
     }
 
+    private boolean isLegacyTranslationPlaceholder(String key, Object value) {
+        if (!(value instanceof String) || !key.equals(value)) {
+            return false;
+        }
+        return "ban.duration.1m".equals(key)
+                || "ban.duration.5m".equals(key)
+                || "ban.duration.10m".equals(key)
+                || "ban.duration.30m".equals(key);
+    }
+
     private boolean migrateLegacyKeys(YamlConfiguration existing) {
         boolean changed = false;
         changed |= moveSection(existing, "filter.recently-left", "filter.recently-left-categories", true);
@@ -425,9 +413,15 @@ public class MessageManager {
                 continue;
             }
 
-            YamlConfiguration existing = YamlConfiguration.loadConfiguration(file);
-            YamlConfiguration bundled = YamlConfiguration.loadConfiguration(
-                    new InputStreamReader(stream, StandardCharsets.UTF_8));
+            YamlConfiguration existing = new YamlConfiguration();
+            YamlConfiguration bundled;
+            try (InputStreamReader reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
+                existing.load(file);
+                bundled = YamlConfiguration.loadConfiguration(reader);
+            } catch (Exception exception) {
+                plugin.getLogger().warning("Not updating malformed language file " + file.getName() + ": " + exception.getMessage());
+                continue;
+            }
 
             boolean migrated = migrateLegacyKeys(existing);
             boolean upToDate = CURRENT_VERSION.equals(existing.getString("version", "0.0.0"));
@@ -436,7 +430,8 @@ public class MessageManager {
                 if (bundled.isConfigurationSection(key)) {
                     continue;
                 }
-                if (!existing.contains(key)) {
+                if (!existing.contains(key)
+                        || isLegacyTranslationPlaceholder(key, existing.get(key))) {
                     existing.set(key, bundled.get(key));
                     added++;
                 }
@@ -472,7 +467,13 @@ public class MessageManager {
             return;
         }
 
-        FileConfiguration current = YamlConfiguration.loadConfiguration(configFile);
+        YamlConfiguration current = new YamlConfiguration();
+        try {
+            current.load(configFile);
+        } catch (Exception exception) {
+            plugin.getLogger().severe("Not updating malformed config.yml: " + exception.getMessage());
+            return;
+        }
         String currentVersion = current.getString("config-version", "0");
 
         InputStream defaultStream = plugin.getResource("config.yml");
@@ -482,11 +483,23 @@ public class MessageManager {
             return;
         }
 
-        FileConfiguration defaultCfg = YamlConfiguration.loadConfiguration(
-                new InputStreamReader(defaultStream, StandardCharsets.UTF_8));
+        FileConfiguration defaultCfg;
+        try (InputStreamReader reader = new InputStreamReader(defaultStream, StandardCharsets.UTF_8)) {
+            defaultCfg = YamlConfiguration.loadConfiguration(reader);
+        } catch (IOException exception) {
+            plugin.getLogger().warning("Could not read bundled configuration: " + exception.getMessage());
+            return;
+        }
         String defaultVersion = defaultCfg.getString("config-version", CURRENT_VERSION);
 
-        if (currentVersion.equals(defaultVersion)) {
+        boolean changed = !currentVersion.equals(defaultVersion);
+        boolean tagsConfigured = current.contains("player-tags.definitions");
+        for (String key : defaultCfg.getKeys(true)) {
+            if (defaultCfg.isConfigurationSection(key)) continue;
+            if (key.startsWith("player-tags.definitions.") && tagsConfigured) continue;
+            if (!current.contains(key)) { current.set(key, defaultCfg.get(key)); changed = true; }
+        }
+        if (!changed) {
             plugin.getLogger().info(getMessage(
                     "warning.config-file-up-to-date",
                     "Config file config.yml is up-to-date (version %version%).")
@@ -494,11 +507,6 @@ public class MessageManager {
             return;
         }
 
-        for (String key : defaultCfg.getKeys(true)) {
-            if (!current.contains(key)) {
-                current.set(key, defaultCfg.get(key));
-            }
-        }
         current.set("config-version", defaultVersion);
 
         try {
@@ -540,7 +548,7 @@ public class MessageManager {
                         plugin.getLogger().warning(
                                 "*** UPDATE AVAILABLE *** A new version of PlayerManager ("
                                         + latestVersion + ") is available at:\n"
-                                        + "https://modrinth.com/plugin/player_manager/versions");
+                                        + "https://modrinth.com/plugin/playermanager/versions");
                     }
                 }
                 conn.disconnect();
@@ -558,7 +566,7 @@ public class MessageManager {
         String msg = ChatColor.YELLOW + "" + ChatColor.BOLD
                 + getMessage(player, "update.available",
                 "A new version of PlayerManager (%version%) is available at "
-                        + "https://modrinth.com/plugin/player_manager/versions")
+                        + "https://modrinth.com/plugin/playermanager/versions")
                 .replace("%version%", latestVersion);
 
         notifiedAdmins.add(player.getUniqueId());

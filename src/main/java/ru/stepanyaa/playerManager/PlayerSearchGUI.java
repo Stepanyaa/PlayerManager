@@ -1,35 +1,11 @@
-/**
- * MIT License
- *
- * PlayerManager
- * Copyright (c) 2025 Stepanyaa
-
- * Permission is hereby granted, free of charge, to any person obtaining a copy
- * of this software and associated documentation files (the "Software"), to deal
- * in the Software without restriction, including without limitation the rights
- * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
- * copies of the Software, and to permit persons to whom the Software is
- * furnished to do so, subject to the following conditions:
-
- * The above copyright notice and this permission notice shall be included in all
- * copies or substantial portions of the Software.
-
- * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
- * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
- * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
- * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
- * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
- * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
- * SOFTWARE.
- */
 package ru.stepanyaa.playerManager;
+
+import ru.stepanyaa.playerManager.util.ChatMessages;
 
 import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
-import net.md_5.bungee.api.chat.ComponentBuilder;
-import net.md_5.bungee.api.chat.HoverEvent;
 import org.bukkit.*;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.enchantments.Enchantment;
@@ -49,8 +25,6 @@ import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.SkullMeta;
-import net.md_5.bungee.api.chat.ClickEvent;
-import net.md_5.bungee.api.chat.TextComponent;
 import org.bukkit.scheduler.BukkitRunnable;
 import ru.stepanyaa.playerManager.quit.QuitInfo;
 
@@ -65,6 +39,8 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
     private final SimpleDateFormat dateFormat;
     private final Set<UUID> playersInGUI;
     private final Map<UUID, ChatAction> pendingActions;
+    private final Set<UUID> legacyChatInputs = ConcurrentHashMap.newKeySet();
+    private final Map<UUID, Listener> legacyChatListeners = new ConcurrentHashMap<>();
     private final Map<UUID, String> lastOpenedMenu;
     private final Map<UUID, Integer> lastPage;
     private final Map<UUID, String> lastTarget;
@@ -110,50 +86,50 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
         this.currentPage = lastPage.getOrDefault(admin.getUniqueId(), 0);
         String lastTargetName = this.lastTarget.get(admin.getUniqueId());
         if (lastMenu.equals("player") && lastTargetName != null) {
-            PlayerResult result = getPlayerResultByName(lastTargetName);
+            PlayerResult result = restoreResult(admin, lastTargetName);
             if (result != null) {
                 openPlayerMenu(admin, result);
                 return;
             }
         } else if (lastMenu.equals("punishment") && lastTargetName != null) {
-            PlayerResult result = getPlayerResultByName(lastTargetName);
+            PlayerResult result = restoreResult(admin, lastTargetName);
             if (result != null) {
                 openPunishmentGUI(admin, result);
                 return;
             }
         } else if (lastMenu.equals("player_info") && lastTargetName != null) {
-            PlayerResult result = getPlayerResultByName(lastTargetName);
+            PlayerResult result = restoreResult(admin, lastTargetName);
             if (result != null) {
                 openPlayerInfoGUI(admin, result);
                 return;
             }
         } else if (lastMenu.equals("gamemode") && lastTargetName != null) {
-            PlayerResult result = getPlayerResultByName(lastTargetName);
+            PlayerResult result = restoreResult(admin, lastTargetName);
             if (result != null) {
                 openGamemodeGUI(admin, result);
                 return;
             }
         } else if (lastMenu.equals("gamemode_confirm") && lastTargetName != null) {
-            PlayerResult result = getPlayerResultByName(lastTargetName);
+            PlayerResult result = restoreResult(admin, lastTargetName);
             if (result != null) {
                 openGamemodeConfirmGUI(admin, result);
                 return;
             }
             openSearchGUI(admin);
         } else if (lastMenu.equals("ban_type") && lastTargetName != null) {
-            PlayerResult result = getPlayerResultByName(lastTargetName);
+            PlayerResult result = restoreResult(admin, lastTargetName);
             if (result != null) {
                 openBanTypeGUI(admin, result);
                 return;
             }
         } else if (lastMenu.equals("ban_duration") && lastTargetName != null) {
-            PlayerResult result = getPlayerResultByName(lastTargetName);
+            PlayerResult result = restoreResult(admin, lastTargetName);
             if (result != null) {
                 openBanDurationGUI(admin, result);
                 return;
             }
         } else if (lastMenu.equals("ban_reason") && lastTargetName != null) {
-            PlayerResult result = getPlayerResultByName(lastTargetName);
+            PlayerResult result = restoreResult(admin, lastTargetName);
             if (result != null) {
                 String duration = plugin.getPlayerDataConfig().getString("players." + result.uuid + ".pending_ban_duration", "permanent");
                 openBanReasonGUI(admin, result, duration);
@@ -190,6 +166,20 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
                 }
             });
         });
+    }
+
+    private PlayerResult restoreResult(Player admin, String target) {
+        if (isValidUUID(target)) {
+            try {
+                UUID id = UUID.fromString(target);
+                if (!plugin.getPlayerDataConfig().contains("players." + id) && Bukkit.getPlayer(id) == null
+                        && !Bukkit.getOfflinePlayer(id).hasPlayedBefore()) return null;
+                
+                playerMenuTargets.remove(admin.getUniqueId());
+                return loadResult(admin, id.toString());
+            } catch (IllegalArgumentException ignored) { return null; }
+        }
+        return getPlayerResultByName(target); 
     }
 
     private PlayerResult getPlayerResultByName(String name) {
@@ -402,7 +392,6 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
         this.unfilteredResults = new ArrayList<>(results);
     }
 
-
     private List<PlayerResult> getSearchResults(Player admin, String search) {
         List<PlayerResult> results = new ArrayList<>();
         ConfigurationSection playersSection = plugin.getPlayerDataConfig().getConfigurationSection("players");
@@ -572,10 +561,8 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
         }
         if (plugin.getSkinService() != null) {
             plugin.getSkinService().applyTexture(meta, playerUUID, result.name, texture, offlinePlayer);
-        } else {
-            meta.setOwningPlayer(offlinePlayer);
         }
-
+        
         head.setItemMeta(meta);
         return head;
     }
@@ -678,10 +665,11 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
         backMeta.setDisplayName(ChatColor.RED + plugin.getMessage("gui.back", "Back"));
         backItem.setItemMeta(backMeta);
         playerMenu.setItem(22, backItem);
+        plugin.getStaffService().decorateProfile(player, UUID.fromString(result.uuid), playerMenu);
         player.openInventory(playerMenu);
         setPlayerMenuTarget(player.getUniqueId(), result);
         setLastOpenedMenu(player.getUniqueId(), "player");
-        setLastTarget(player.getUniqueId(), result.name);
+        setLastTarget(player.getUniqueId(), result.uuid);
         plugin.savePlayerMenuState(player);
     }
 
@@ -750,7 +738,7 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
         player.openInventory(playerInfoGUI);
         setPlayerMenuTarget(player.getUniqueId(), result);
         setLastOpenedMenu(player.getUniqueId(), "player_info");
-        setLastTarget(player.getUniqueId(), result.name);
+        setLastTarget(player.getUniqueId(), result.uuid);
         plugin.savePlayerMenuState(player);
     }
 
@@ -796,7 +784,7 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
         player.openInventory(gamemodeGUI);
         setPlayerMenuTarget(player.getUniqueId(), result);
         setLastOpenedMenu(player.getUniqueId(), "gamemode");
-        setLastTarget(player.getUniqueId(), result.name);
+        setLastTarget(player.getUniqueId(), result.uuid);
         plugin.savePlayerMenuState(player);
     }
 
@@ -830,7 +818,7 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
         player.openInventory(confirmGUI);
         setPlayerMenuTarget(player.getUniqueId(), result);
         setLastOpenedMenu(player.getUniqueId(), "gamemode_confirm");
-        setLastTarget(player.getUniqueId(), result.name);
+        setLastTarget(player.getUniqueId(), result.uuid);
         plugin.savePlayerMenuState(player);
     }
 
@@ -938,7 +926,7 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
         player.openInventory(punishmentGUI);
         setPlayerMenuTarget(player.getUniqueId(), result);
         setLastOpenedMenu(player.getUniqueId(), "punishment");
-        setLastTarget(player.getUniqueId(), result.name);
+        setLastTarget(player.getUniqueId(), result.uuid);
         plugin.savePlayerMenuState(player);
     }
 
@@ -991,7 +979,7 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
         player.openInventory(this.inventory);
         setLastOpenedMenu(player.getUniqueId(), "jail");
         setPlayerMenuTarget(player.getUniqueId(), result);
-        setLastTarget(player.getUniqueId(), result.name);
+        setLastTarget(player.getUniqueId(), result.uuid);
         plugin.savePlayerMenuState(player);
     }
 
@@ -1027,7 +1015,7 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
         player.openInventory(this.inventory);
         setLastOpenedMenu(player.getUniqueId(), "mute_duration");
         setPlayerMenuTarget(player.getUniqueId(), result);
-        setLastTarget(player.getUniqueId(), result.name);
+        setLastTarget(player.getUniqueId(), result.uuid);
         plugin.savePlayerMenuState(player);
     }
 
@@ -1063,7 +1051,7 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
         player.openInventory(this.inventory);
         setLastOpenedMenu(player.getUniqueId(), "warn_duration");
         setPlayerMenuTarget(player.getUniqueId(), result);
-        setLastTarget(player.getUniqueId(), result.name);
+        setLastTarget(player.getUniqueId(), result.uuid);
         plugin.savePlayerMenuState(player);
     }
 
@@ -1102,7 +1090,7 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
         player.openInventory(banDurationGUI);
         setPlayerMenuTarget(player.getUniqueId(), result);
         setLastOpenedMenu(player.getUniqueId(), "ban_duration");
-        setLastTarget(player.getUniqueId(), result.name);
+        setLastTarget(player.getUniqueId(), result.uuid);
         plugin.savePlayerDataConfig();
         plugin.savePlayerMenuState(player);
     }
@@ -1179,9 +1167,14 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
             player.sendMessage(ChatColor.RED + plugin.getMessage("error.punishment-system-disabled", "Punishment system is disabled!"));
             return;
         }
+        if (duration == null || duration.isEmpty()) {
+            duration = "permanent";
+        }
+        plugin.getPlayerDataConfig().set("admin." + player.getUniqueId() + ".pending_ban_duration", duration);
+        plugin.savePlayerDataConfig();
         inventory = Bukkit.createInventory(this, 27, plugin.getMessage("gui.ban-reason-title", "Select Ban Reason"));
         setLastOpenedMenu(player.getUniqueId(), "ban_reason");
-        setLastTarget(player.getUniqueId(), result.name);
+        setLastTarget(player.getUniqueId(), result.uuid);
         setPlayerMenuTarget(player.getUniqueId(), result);
 
         ItemStack griefingItem = new ItemStack(Material.TNT);
@@ -1273,7 +1266,7 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
         player.openInventory(this.inventory);
         setLastOpenedMenu(player.getUniqueId(), "mute_reason");
         setPlayerMenuTarget(player.getUniqueId(), result);
-        setLastTarget(player.getUniqueId(), result.name);
+        setLastTarget(player.getUniqueId(), result.uuid);
         plugin.getPlayerDataConfig().set("players." + result.uuid + ".pending_mute_duration", duration);
         plugin.savePlayerMenuState(player);
     }
@@ -1310,7 +1303,7 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
         player.openInventory(this.inventory);
         setLastOpenedMenu(player.getUniqueId(), "warn_reason");
         setPlayerMenuTarget(player.getUniqueId(), result);
-        setLastTarget(player.getUniqueId(), result.name);
+        setLastTarget(player.getUniqueId(), result.uuid);
         plugin.getPlayerDataConfig().set("players." + result.uuid + ".pending_warn_duration", duration);
         plugin.savePlayerMenuState(player);
     }
@@ -1360,7 +1353,7 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
         player.openInventory(kickReasonGUI);
         setPlayerMenuTarget(player.getUniqueId(), result);
         setLastOpenedMenu(player.getUniqueId(), "kick_reason");
-        setLastTarget(player.getUniqueId(), result.name);
+        setLastTarget(player.getUniqueId(), result.uuid);
         plugin.savePlayerMenuState(player);
     }
 
@@ -1432,7 +1425,8 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
         if (event.getCurrentItem() == null || event.getCurrentItem().getType() == Material.AIR) return;
 
         String currentMenu = lastOpenedMenu.getOrDefault(player.getUniqueId(), "search");
-        int slot = event.getSlot();
+        if (event.getRawSlot() < 0 || event.getRawSlot() >= ru.stepanyaa.playerManager.util.BukkitCompat.topInventory(event.getView()).getSize()) return;
+        int slot = event.getRawSlot();
 
         if (currentMenu.equals("search")) {
             long currentTime = System.currentTimeMillis();
@@ -1475,11 +1469,9 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
                 if (event.getClick() == ClickType.LEFT) {
                     player.closeInventory();
                     String cancelText = plugin.getMessage("gui.cancel", "[Cancel]");
-                    TextComponent message = new TextComponent(ChatColor.YELLOW + plugin.getMessage("gui.enter-search", "Enter name or UUID: ") + " ");
-                    TextComponent cancel = new TextComponent(ChatColor.RED + cancelText);
-                    cancel.setClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/playermanager reset"));
-                    message.addExtra(cancel);
-                    player.spigot().sendMessage(message);
+                    ChatMessages.send(player,
+                            ChatMessages.text(ChatColor.YELLOW + plugin.getMessage("gui.enter-search", "Enter name or UUID: ") + " "),
+                            ChatMessages.run(ChatColor.RED + cancelText, "/playermanager reset"));
 
                     pendingActions.put(player.getUniqueId(), (msg, p) -> {
                         Bukkit.getScheduler().runTask(plugin, () -> {
@@ -1633,11 +1625,18 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
             plugin.getLogger().warning("No PlayerResult found for player " + player.getName());
             return;
         }
+        if (slot == 18 || slot == 26) {
+            UUID target = UUID.fromString(result.uuid);
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                if (slot == 18) plugin.getStaffService().openNotes(player, target, 0);
+                else plugin.getStaffService().openTags(player, target, 0);
+            });
+            return;
+        }
         if (player.getUniqueId().toString().equals(result.uuid)) {
             player.sendMessage(ChatColor.RED + plugin.getMessage("error.self-punish", "You can't punish yourself."));
             return;
         }
-
 
         if (slot == 22) {
             openSearchGUI(player);
@@ -1720,12 +1719,12 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
         }
 
         int index = -1;
-        if (slot == 10) index = 0; // ban
-        else if (slot == 11) index = 1; // kick
-        else if (slot == 12) index = 2; // jail
-        else if (slot == 14) index = 3; // warn
-        else if (slot == 15) index = 4; // mute
-        else if (slot == 16) index = 5; // unban
+        if (slot == 10) index = 0;
+        else if (slot == 11) index = 1;
+        else if (slot == 12) index = 2;
+        else if (slot == 14) index = 3;
+        else if (slot == 15) index = 4;
+        else if (slot == 16) index = 5;
 
         if (index == -1) {
             return;
@@ -1757,7 +1756,7 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
         String path = "players." + result.uuid + ".";
 
         if (event.getClick() == ClickType.LEFT) {
-            if (index == 5) { // unban
+            if (index == 5) {
                 Bukkit.dispatchCommand(player, command + " " + result.name);
                 player.sendMessage(ChatColor.YELLOW + plugin.getMessage("action.executed", "Executed: %command% for %player%")
                         .replace("%command%", command)
@@ -1766,29 +1765,29 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
                 plugin.getPlayerDataConfig().set(path + "banned", false);
                 needsSave = true;
                 openPunishmentGUI(player, result);
-            } else if (index == 0) { // ban
+            } else if (index == 0) {
                 if (result.banned) {
                     player.sendMessage(ChatColor.RED + plugin.getMessage("error.already-banned", "This player is already banned!"));
                     return;
                 }
                 openBanTypeGUI(player, result);
-            } else if (index == 1) { // kick
+            } else if (index == 1) {
                 if (!result.online) {
                     player.sendMessage(ChatColor.RED + plugin.getMessage("error.player-offline", "Player is offline."));
                     return;
                 }
                 openKickReasonGUI(player, result);
-            } else if (index == 2) { // jail - v2.0.0 provider based flow
+            } else if (index == 2) {
                 player.closeInventory();
                 plugin.getJailGUI().open(player, UUID.fromString(result.uuid));
                 return;
-            } else if (index == 3) { // warn
+            } else if (index == 3) {
                 if (!result.online) {
                     player.sendMessage(ChatColor.RED + plugin.getMessage("error.player-offline", "Player is offline."));
                     return;
                 }
                 openWarnDurationGUI(player, result);
-            } else if (index == 4) { // mute
+            } else if (index == 4) {
                 if (!result.online) {
                     player.sendMessage(ChatColor.RED + plugin.getMessage("error.player-offline", "Player is offline."));
                     return;
@@ -1800,7 +1799,7 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
                 player.sendMessage(ChatColor.RED + plugin.getMessage("error.player-offline", "Player is offline."));
                 return;
             }
-            if (index == 0 && result.banned) { // ban
+            if (index == 0 && result.banned) {
                 player.sendMessage(ChatColor.RED + plugin.getMessage("error.already-banned", "This player is already banned!"));
                 return;
             }
@@ -1815,7 +1814,7 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
             player.sendMessage(ChatColor.YELLOW + plugin.getMessage("action.executed-quick", "Quick %command% executed for %player%")
                     .replace("%command%", command)
                     .replace("%player%", result.name));
-            if (index == 0) { // ban
+            if (index == 0) {
                 result.banned = true;
                 plugin.getPlayerDataConfig().set(path + "banned", true);
                 needsSave = true;
@@ -1839,7 +1838,6 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
             player.sendMessage(ChatColor.RED + plugin.getMessage("error.self-punish", "You can't punish yourself."));
             return;
         }
-
 
         if (slot == 22) {
             openPunishmentGUI(player, result);
@@ -1870,9 +1868,8 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
                     player.sendMessage(ChatColor.RED + plugin.getMessage("error.player-offline", "Player is offline."));
                     return;
                 }
-                TextComponent msg = new TextComponent(ChatColor.YELLOW + "/" + command + " " + result.name + " ");
-                msg.setClickEvent(new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND, "/" + command + " " + result.name + " "));
-                player.spigot().sendMessage(msg);
+                ChatMessages.send(player, ChatMessages.suggest(
+                        ChatColor.YELLOW + "/" + command + " " + result.name + " ", "/" + command + " " + result.name + " "));
                 player.sendMessage(ChatColor.GRAY + plugin.getMessage("action.click-to-copy", "Click to copy"));
                 player.closeInventory();
             }
@@ -1905,7 +1902,6 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
             player.sendMessage(ChatColor.RED + plugin.getMessage("error.self-punish", "You can't punish yourself."));
             return;
         }
-
 
         if (slot == 22) {
             openPlayerMenu(player, result);
@@ -1954,7 +1950,6 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
             return;
         }
 
-
         if (slot == 22) {
             openPlayerInfoGUI(player, result);
             return;
@@ -1994,7 +1989,6 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
             return;
         }
 
-
         if (slot == 22) {
             openGamemodeGUI(player, result);
             return;
@@ -2028,7 +2022,6 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
             return;
         }
 
-
         if (slot == 22) {
             openPunishmentGUI(player, result);
             return;
@@ -2053,13 +2046,18 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
             plugin.getPlayerDataConfig().set("players." + result.uuid + ".pending_action", "mute_duration");
             plugin.savePlayerDataConfig();
             player.closeInventory();
+            legacyChatInputs.add(player.getUniqueId());
             new BukkitRunnable() {
                 @Override
                 public void run() {
-                    Bukkit.getPluginManager().registerEvents(new Listener() {
+                    if (!legacyChatInputs.contains(player.getUniqueId()) || !player.isOnline()) return;
+                    Listener inputListener = new Listener() {
                         @EventHandler
                         public void onPlayerChat(AsyncPlayerChatEvent chatEvent) {
+                            if (chatEvent.isCancelled()) return;
                             if (chatEvent.getPlayer().equals(player)) {
+                                legacyChatInputs.remove(player.getUniqueId());
+                                legacyChatListeners.remove(player.getUniqueId());
                                 String customDuration = chatEvent.getMessage();
                                 chatEvent.setCancelled(true);
                                 if (!customDuration.matches("\\d+[smhdw]|permanent")) {
@@ -2067,7 +2065,7 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
                                     plugin.getPlayerDataConfig().set("players." + result.uuid + ".pending_action", null);
                                     plugin.savePlayerDataConfig();
                                     HandlerList.unregisterAll(this);
-                                    openWarnDurationGUI(player, result);
+                                    Bukkit.getScheduler().runTask(plugin, () -> openWarnDurationGUI(player, result));
                                     return;
                                 }
                                 Bukkit.getScheduler().runTask(plugin, () -> {
@@ -2079,7 +2077,9 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
                                 HandlerList.unregisterAll(this);
                             }
                         }
-                    }, plugin);
+                    };
+                    legacyChatListeners.put(player.getUniqueId(), inputListener);
+                    Bukkit.getPluginManager().registerEvents(inputListener, plugin);
                 }
             }.runTaskLater(plugin, 1L);
         } else {
@@ -2091,7 +2091,6 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
         refreshOpenGUIs();
     }
 
-
     private void handleWarnDurationClick(Player player, int slot, InventoryClickEvent event) {
         PlayerResult result = playerMenuTargets.get(player.getUniqueId());
         if (result == null) {
@@ -2102,7 +2101,6 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
             player.sendMessage(ChatColor.RED + plugin.getMessage("error.self-punish", "You can't punish yourself."));
             return;
         }
-
 
         if (slot == 22) {
             openPunishmentGUI(player, result);
@@ -2128,13 +2126,18 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
             plugin.getPlayerDataConfig().set("players." + result.uuid + ".pending_action", "warn_duration");
             plugin.savePlayerDataConfig();
             player.closeInventory();
+            legacyChatInputs.add(player.getUniqueId());
             new BukkitRunnable() {
                 @Override
                 public void run() {
-                    Bukkit.getPluginManager().registerEvents(new Listener() {
+                    if (!legacyChatInputs.contains(player.getUniqueId()) || !player.isOnline()) return;
+                    Listener inputListener = new Listener() {
                         @EventHandler
                         public void onPlayerChat(AsyncPlayerChatEvent chatEvent) {
+                            if (chatEvent.isCancelled()) return;
                             if (chatEvent.getPlayer().equals(player)) {
+                                legacyChatInputs.remove(player.getUniqueId());
+                                legacyChatListeners.remove(player.getUniqueId());
                                 String customDuration = chatEvent.getMessage();
                                 chatEvent.setCancelled(true);
                                 if (!customDuration.matches("\\d+[smhdw]|permanent")) {
@@ -2142,7 +2145,7 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
                                     plugin.getPlayerDataConfig().set("players." + result.uuid + ".pending_action", null);
                                     plugin.savePlayerDataConfig();
                                     HandlerList.unregisterAll(this);
-                                    openWarnDurationGUI(player, result);
+                                    Bukkit.getScheduler().runTask(plugin, () -> openWarnDurationGUI(player, result));
                                     return;
                                 }
                                 Bukkit.getScheduler().runTask(plugin, () -> {
@@ -2154,7 +2157,9 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
                                 HandlerList.unregisterAll(this);
                             }
                         }
-                    }, plugin);
+                    };
+                    legacyChatListeners.put(player.getUniqueId(), inputListener);
+                    Bukkit.getPluginManager().registerEvents(inputListener, plugin);
                 }
             }.runTaskLater(plugin, 1L);
         } else {
@@ -2176,7 +2181,6 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
             player.sendMessage(ChatColor.RED + plugin.getMessage("error.self-punish", "You can't punish yourself."));
             return;
         }
-
 
         if (slot == 22) {
             String duration = plugin.getPlayerDataConfig().getString("players." + result.uuid + ".pending_mute_duration", "permanent");
@@ -2202,13 +2206,18 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
             plugin.getPlayerDataConfig().set("players." + result.uuid + ".pending_action", "mute");
             plugin.savePlayerDataConfig();
             player.closeInventory();
+            legacyChatInputs.add(player.getUniqueId());
             new BukkitRunnable() {
                 @Override
                 public void run() {
-                    Bukkit.getPluginManager().registerEvents(new Listener() {
+                    if (!legacyChatInputs.contains(player.getUniqueId()) || !player.isOnline()) return;
+                    Listener inputListener = new Listener() {
                         @EventHandler
                         public void onPlayerChat(AsyncPlayerChatEvent chatEvent) {
+                            if (chatEvent.isCancelled()) return;
                             if (chatEvent.getPlayer().equals(player)) {
+                                legacyChatInputs.remove(player.getUniqueId());
+                                legacyChatListeners.remove(player.getUniqueId());
                                 String customReason = chatEvent.getMessage();
                                 chatEvent.setCancelled(true);
                                 String command = "mute " + result.name + " " + duration + " " + customReason;
@@ -2225,7 +2234,9 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
                                 HandlerList.unregisterAll(this);
                             }
                         }
-                    }, plugin);
+                    };
+                    legacyChatListeners.put(player.getUniqueId(), inputListener);
+                    Bukkit.getPluginManager().registerEvents(inputListener, plugin);
                 }
             }.runTaskLater(plugin, 1L);
         } else {
@@ -2255,7 +2266,6 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
             return;
         }
 
-
         if (slot == 22) {
             String duration = plugin.getPlayerDataConfig().getString("players." + result.uuid + ".pending_warn_duration", "permanent");
             openWarnDurationGUI(player, result);
@@ -2279,13 +2289,18 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
             plugin.getPlayerDataConfig().set("players." + result.uuid + ".pending_action", "warn");
             plugin.savePlayerDataConfig();
             player.closeInventory();
+            legacyChatInputs.add(player.getUniqueId());
             new BukkitRunnable() {
                 @Override
                 public void run() {
-                    Bukkit.getPluginManager().registerEvents(new Listener() {
+                    if (!legacyChatInputs.contains(player.getUniqueId()) || !player.isOnline()) return;
+                    Listener inputListener = new Listener() {
                         @EventHandler
                         public void onPlayerChat(AsyncPlayerChatEvent chatEvent) {
+                            if (chatEvent.isCancelled()) return;
                             if (chatEvent.getPlayer().equals(player)) {
+                                legacyChatInputs.remove(player.getUniqueId());
+                                legacyChatListeners.remove(player.getUniqueId());
                                 String customReason = chatEvent.getMessage();
                                 chatEvent.setCancelled(true);
                                 String command = "warn " + result.name + " " + duration + " " + customReason;
@@ -2302,7 +2317,9 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
                                 HandlerList.unregisterAll(this);
                             }
                         }
-                    }, plugin);
+                    };
+                    legacyChatListeners.put(player.getUniqueId(), inputListener);
+                    Bukkit.getPluginManager().registerEvents(inputListener, plugin);
                 }
             }.runTaskLater(plugin, 1L);
         } else {
@@ -2341,7 +2358,7 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
         }
         inventory = Bukkit.createInventory(this, 27, plugin.getMessage("gui.ban-type-title", "Select Ban Type"));
         setLastOpenedMenu(player.getUniqueId(), "ban_type");
-        setLastTarget(player.getUniqueId(), result.name);
+        setLastTarget(player.getUniqueId(), result.uuid);
         setPlayerMenuTarget(player.getUniqueId(), result);
 
         ItemStack permanentItem = new ItemStack(Material.BEDROCK);
@@ -2422,7 +2439,7 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
         }
         inventory = Bukkit.createInventory(this, 27, plugin.getMessage("gui.ban-reason-title", "Select Ban Reason"));
         setLastOpenedMenu(player.getUniqueId(), "ban_reason");
-        setLastTarget(player.getUniqueId(), result.name);
+        setLastTarget(player.getUniqueId(), result.uuid);
         setPlayerMenuTarget(player.getUniqueId(), result);
         ItemStack griefingItem = new ItemStack(Material.TNT);
         ItemMeta griefingMeta = griefingItem.getItemMeta();
@@ -2506,19 +2523,25 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
         if (reason == null) return;
 
         String duration = plugin.getPlayerDataConfig().getString("admin." + player.getUniqueId() + ".pending_ban_duration", "1d");
-        String tempbanCommand = "tempban";
+        boolean permanent = duration == null
+                || duration.equalsIgnoreCase("permanent")
+                || duration.equalsIgnoreCase("perm")
+                || duration.equals("0");
+        String banCommand = permanent ? "ban" : "tempban";
         if (reason.equals("custom")) {
             player.sendMessage(ChatColor.YELLOW + plugin.getMessage("action.enter-reason", "Enter reason in chat"));
-            plugin.getPlayerDataConfig().set("admin." + player.getUniqueId() + ".pending_action", "tempban");
+            plugin.getPlayerDataConfig().set("admin." + player.getUniqueId() + ".pending_action", banCommand);
             plugin.savePlayerDataConfig();
             player.closeInventory();
             plugin.pendingActions.put(player.getUniqueId(), (message, p) -> {
                 String customReason = message.trim();
-                String command = tempbanCommand + " " + result.name + " " + duration + " " + customReason;
+                String command = permanent
+                        ? banCommand + " " + result.name + " " + customReason
+                        : banCommand + " " + result.name + " " + duration + " " + customReason;
                 Bukkit.getScheduler().runTask(plugin, () -> {
                     Bukkit.dispatchCommand(p, command);
                     p.sendMessage(ChatColor.YELLOW + plugin.getMessage("action.executed", "Executed: %command% for %player%")
-                            .replace("%command%", tempbanCommand)
+                            .replace("%command%", banCommand)
                             .replace("%player%", result.name));
                     updatePlayerBanStatus(result.uuid, true);
                     plugin.getPlayerDataConfig().set("admin." + p.getUniqueId() + ".pending_action", null);
@@ -2528,11 +2551,13 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
                 });
             });
         } else {
-            String command = tempbanCommand + " " + result.name + " " + duration + " " + reason;
+            String command = permanent
+                    ? banCommand + " " + result.name + " " + reason
+                    : banCommand + " " + result.name + " " + duration + " " + reason;
             Bukkit.getScheduler().runTask(plugin, () -> {
                 Bukkit.dispatchCommand(player, command);
                 player.sendMessage(ChatColor.YELLOW + plugin.getMessage("action.executed", "Executed: %command% for %player%")
-                        .replace("%command%", tempbanCommand)
+                        .replace("%command%", banCommand)
                         .replace("%player%", result.name));
                 updatePlayerBanStatus(result.uuid, true);
                 plugin.getPlayerDataConfig().set("admin." + player.getUniqueId() + ".pending_action", null);
@@ -2597,7 +2622,7 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
                 Player player = Bukkit.getPlayer(playerId);
                 if (player == null || !player.isOnline() || (!player.hasPermission("playermanager.admin") && !player.hasPermission("playermanager.gui"))) {
                     iterator.remove();
-                } else if (player.getOpenInventory().getTopInventory().getHolder() instanceof PlayerSearchGUI) {
+                } else if (ru.stepanyaa.playerManager.util.BukkitCompat.topInventory(player.getOpenInventory()).getHolder() instanceof PlayerSearchGUI) {
                     String currentMenu = lastOpenedMenu.getOrDefault(player.getUniqueId(), "search");
                     PlayerResult result = playerMenuTargets.get(player.getUniqueId());
                     if (currentMenu.equals("search")) {
@@ -2712,6 +2737,10 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
                 return candidate;
             }
         }
+        return loadResult(admin, uuid);
+    }
+
+    private PlayerResult loadResult(Player admin, String uuid) {
         try {
             UUID parsed = UUID.fromString(uuid);
             OfflinePlayer offlinePlayer = Bukkit.getOfflinePlayer(parsed);
@@ -2825,6 +2854,7 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
 
     @EventHandler
     public void onPlayerChat(AsyncPlayerChatEvent event) {
+        if (event.isCancelled()) return;
         Player player = event.getPlayer();
         UUID playerId = player.getUniqueId();
         if (!pendingActions.containsKey(playerId)) return;
@@ -2835,7 +2865,6 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
             Bukkit.getScheduler().runTask(plugin, () -> player.sendMessage(ChatColor.RED + plugin.getMessage("error.invalid-input", "Input cannot be empty!")));
             return;
         }
-
 
         Bukkit.getScheduler().runTask(plugin, () -> {
             if (pendingActions.containsKey(playerId)) {
@@ -2848,18 +2877,49 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
     }
 
     private boolean isTempPunishPluginInstalled() {
-        String[] tempPlugins = {"AdvancedBan", "LiteBans", "TempBan", "PunishmentManager", "EssentialsX"};
-        boolean installed = false;
+        String[] tempPlugins = {"AdvancedBan", "LiteBans", "TempBan", "PunishmentManager", "EssentialsX", "Essentials", "LibertyBans", "BanManager", "CMI"};
         for (String pluginName : tempPlugins) {
             if (Bukkit.getPluginManager().getPlugin(pluginName) != null) {
-                plugin.getLogger().info("Temp plugin detected: " + pluginName);
-                installed = true;
+                return true;
             }
         }
-        if (!installed) {
-            plugin.getLogger().warning("No temp punishment plugin installed!");
-        }
-        return installed;
+        return false;
+    }
+
+    public void clearChatInputs(UUID uuid) {
+        legacyChatInputs.remove(uuid);
+        Listener listener = legacyChatListeners.remove(uuid);
+        if (listener != null) HandlerList.unregisterAll(listener);
+        pendingActions.remove(uuid);
+        plugin.pendingActions.remove(uuid);
+    }
+
+    @EventHandler
+    public void onInputPlayerQuit(org.bukkit.event.player.PlayerQuitEvent event) {
+        clearChatInputs(event.getPlayer().getUniqueId());
+    }
+
+    public void forgetViewerSession(UUID viewer) {
+        clearChatInputs(viewer);
+        playerMenuTargets.remove(viewer);
+        playersInGUI.remove(viewer);
+        lastOpenedMenu.remove(viewer);
+        lastPage.remove(viewer);
+        lastTarget.remove(viewer);
+        lastFilterClick.remove(viewer);
+        lastRefreshClick.remove(viewer);
+    }
+
+    public void shutdownChatInputs() {
+        for (Listener listener : legacyChatListeners.values()) HandlerList.unregisterAll(listener);
+        legacyChatListeners.clear(); legacyChatInputs.clear(); pendingActions.clear(); plugin.pendingActions.clear();
+    }
+
+    public boolean hasPendingInput(UUID uuid) { return pendingActions.containsKey(uuid) || legacyChatInputs.contains(uuid); }
+
+    @EventHandler
+    public void onInventoryDrag(org.bukkit.event.inventory.InventoryDragEvent event) {
+        if (ru.stepanyaa.playerManager.util.BukkitCompat.topInventory(event.getView()).getHolder() instanceof PlayerSearchGUI) event.setCancelled(true);
     }
 
     public void addPendingAction(UUID uuid, ChatAction action) {

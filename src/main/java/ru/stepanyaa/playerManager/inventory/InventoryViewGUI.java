@@ -1,9 +1,7 @@
 package ru.stepanyaa.playerManager.inventory;
 
-import net.md_5.bungee.api.chat.ClickEvent;
-import net.md_5.bungee.api.chat.ComponentBuilder;
-import net.md_5.bungee.api.chat.HoverEvent;
-import net.md_5.bungee.api.chat.TextComponent;
+import ru.stepanyaa.playerManager.util.ChatMessages;
+
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Location;
@@ -846,11 +844,8 @@ public class InventoryViewGUI implements Listener, InventoryHolder {
 
     private void sendCopyableUuid(Player admin, UUID uuid) {
         String label = plugin.getMessage("action.uuid-copy", "Click to copy the UUID");
-        TextComponent component = new TextComponent(ChatColor.GRAY + "UUID: " + ChatColor.WHITE + uuid);
-        component.setClickEvent(new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND, uuid.toString()));
-        component.setHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
-                new ComponentBuilder(label).create()));
-        admin.spigot().sendMessage(component);
+        ChatMessages.send(admin, ChatMessages.suggest(ChatColor.GRAY + "UUID: " + ChatColor.WHITE + uuid,
+                uuid.toString()).hover(label));
     }
 
     private void sendStatistics(final Player admin, final OfflinePlayer target) {

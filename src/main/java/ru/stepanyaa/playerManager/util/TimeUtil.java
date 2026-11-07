@@ -3,7 +3,6 @@ package ru.stepanyaa.playerManager.util;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
-
 public final class TimeUtil {
 
     public static final long PERMANENT = -1L;

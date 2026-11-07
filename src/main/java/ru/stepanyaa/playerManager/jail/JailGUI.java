@@ -209,7 +209,7 @@ public class JailGUI implements Listener, InventoryHolder {
         if (!(event.getWhoClicked() instanceof Player)) {
             return;
         }
-        Inventory top = event.getView().getTopInventory();
+        Inventory top = ru.stepanyaa.playerManager.util.BukkitCompat.topInventory(event.getView());
         if (!(top.getHolder() instanceof JailGUI)) {
             return;
         }

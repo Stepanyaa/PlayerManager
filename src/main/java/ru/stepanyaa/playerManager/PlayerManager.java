@@ -1,27 +1,3 @@
-/**
- * MIT License
- *
- * PlayerManager
- * Copyright (c) 2025 Stepanyaa
-
- * Permission is hereby granted, free of charge, to any person obtaining a copy
- * of this software and associated documentation files (the "Software"), to deal
- * in the Software without restriction, including without limitation the rights
- * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
- * copies of the Software, and to permit persons to whom the Software is
- * furnished to do so, subject to the following conditions:
-
- * The above copyright notice and this permission notice shall be included in all
- * copies or substantial portions of the Software.
-
- * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
- * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
- * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
- * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
- * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
- * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
- * SOFTWARE.
- */
 package ru.stepanyaa.playerManager;
 
 import java.io.File;
@@ -58,22 +34,19 @@ public class PlayerManager extends JavaPlugin implements Listener, CommandExecut
     public static final ErrorTracker ERROR_TRACKER = ErrorTracker.contextAware();
     private final AtomicInteger gameCount = new AtomicInteger();
 
-    private final BukkitContext context = new BukkitContext.Factory(this, "4ea8158bdc0ac2f372861cba02783a3f")
-            .errorTrackerService(ERROR_TRACKER)
-            .metrics(factory -> factory
-                    .addMetric(Metric.number("game_count", gameCount::get))
-                    .addMetric(Metric.string("server_version", () -> "1.0.0"))
-
-                    .onFlush(() -> gameCount.set(0))
-
-                    .create())
-            .create();
+    private BukkitContext context;
+    private ru.stepanyaa.playerManager.portable.BukkitNativePlatform nativePlatform;
+    private ru.stepanyaa.playerManager.portable.NativeEngine nativeEngine;
 
     private File playerDataFile;
     private FileConfiguration playerDataConfig;
     private PlayerSearchGUI playerSearchGUI;
     private PlayerManagerIpGUI playerManagerIpGUI;
     private MessageManager messageManager;
+    private ru.stepanyaa.playerManager.menu.MenuHistory menuHistory;
+    private ru.stepanyaa.playerManager.staff.StaffService staffService;
+
+    public ru.stepanyaa.playerManager.staff.StaffService getStaffService() { return staffService; }
     private ru.stepanyaa.playerManager.jail.JailManager jailManager;
     private ru.stepanyaa.playerManager.jail.JailHistory jailHistory;
     private ru.stepanyaa.playerManager.jail.JailGUI jailGUI;
@@ -95,6 +68,26 @@ public class PlayerManager extends JavaPlugin implements Listener, CommandExecut
 
     @Override
     public void onEnable() {
+        if (ru.stepanyaa.playerManager.portable.BukkitNativePlatform.isFolia()) {
+            nativePlatform = new ru.stepanyaa.playerManager.portable.BukkitNativePlatform(this);
+            try {
+                nativeEngine = nativePlatform.boot();
+            } catch (Exception exception) {
+                getLogger().log(java.util.logging.Level.SEVERE, "Cannot start Folia native adapter", exception);
+                getServer().getPluginManager().disablePlugin(this);
+            }
+            return;
+        }
+        context = new BukkitContext.Factory(this, "4ea8158bdc0ac2f372861cba02783a3f")
+            .errorTrackerService(ERROR_TRACKER)
+            .metrics(factory -> factory
+                    .addMetric(Metric.number("game_count", gameCount::get))
+                    .addMetric(Metric.string("server_version", () -> "1.0.0"))
+
+                    .onFlush(() -> gameCount.set(0))
+
+                    .create())
+            .create();
         this.saveDefaultConfig();
         this.reloadConfig();
 
@@ -140,7 +133,18 @@ public class PlayerManager extends JavaPlugin implements Listener, CommandExecut
         this.jailHistory = new ru.stepanyaa.playerManager.jail.JailHistory(
                 this.playerDataConfig, saver, getConfig().getInt("jail.history-size", 25));
 
+        try {
+            this.menuHistory = new ru.stepanyaa.playerManager.menu.MenuHistory(
+                    getDataFolder().toPath().resolve("menu-state"),
+                    error -> getLogger().log(java.util.logging.Level.WARNING, "Cannot save menu history", error));
+        } catch (IOException error) {
+            getLogger().log(java.util.logging.Level.SEVERE, "Cannot load menu history", error);
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
         this.playerSearchGUI = new PlayerSearchGUI(this);
+        this.staffService = new ru.stepanyaa.playerManager.staff.StaffService(this);
+        this.getServer().getPluginManager().registerEvents(this.staffService, this);
         this.skinService.setGuiRefresh(new Runnable() {
             @Override
             public void run() {
@@ -208,7 +212,7 @@ public class PlayerManager extends JavaPlugin implements Listener, CommandExecut
                         ? "auto (fallback " + messageManager.getLanguage() + ")"
                         : messageManager.getLanguage()));
         getLogger().info("Running on " + Bukkit.getName() + " " + Bukkit.getBukkitVersion()
-                + " (supported: 1.16.5 - latest).");
+                + " (compiled API baseline: 1.16.1; experimental platform build).");
 
         int pluginId = 30935;
         Metrics metrics = new Metrics(this, pluginId);
@@ -216,6 +220,13 @@ public class PlayerManager extends JavaPlugin implements Listener, CommandExecut
 
     @Override
     public void onDisable() {
+        if (nativePlatform != null) {
+            if (nativeEngine != null) nativeEngine.close();
+            else nativePlatform.close();
+            return;
+        }
+        if (staffService != null) staffService.shutdown();
+        if (playerSearchGUI != null) playerSearchGUI.shutdownChatInputs();
         if (this.inventoryViewGUI != null) {
             this.inventoryViewGUI.closeAll();
         }
@@ -225,6 +236,7 @@ public class PlayerManager extends JavaPlugin implements Listener, CommandExecut
             }
         }
         saveAllPlayerMenuStates();
+        if (menuHistory != null) menuHistory.close();
         savePlayerDataConfigNow();
         if (this.skinService != null) {
             this.skinService.stopWorker();
@@ -232,7 +244,7 @@ public class PlayerManager extends JavaPlugin implements Listener, CommandExecut
         if (this.dataStore != null) {
             this.dataStore.shutdown();
         }
-        context.shutdown();
+        if (context != null) context.shutdown();
     }
 
     public ru.stepanyaa.playerManager.jail.JailManager getJailManager() {
@@ -343,7 +355,6 @@ public class PlayerManager extends JavaPlugin implements Listener, CommandExecut
         }
     }
 
-
     private void checkConfigInactivityPeriod() {
         long maxInactivityDays = getConfig().getLong("max-inactivity-days", 30);
         if (maxInactivityDays > 365) {
@@ -367,11 +378,13 @@ public class PlayerManager extends JavaPlugin implements Listener, CommandExecut
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        if (args.length > 0 && (args[0].equalsIgnoreCase("notes") || args[0].equalsIgnoreCase("tags")))
+            return staffService.complete(sender, args);
         if (!sender.hasPermission("playermanager.admin") && !hasAnyPermission(sender)) {
             return Collections.emptyList();
         }
         if (args.length == 1) {
-            List<String> commands = new ArrayList<>();
+            List<String> commands = new ArrayList<>(staffService.complete(sender, args));
             if (sender.hasPermission("playermanager.admin") || sender.hasPermission("playermanager.gui")) {
                 commands.add("gui");
             }
@@ -494,7 +507,12 @@ public class PlayerManager extends JavaPlugin implements Listener, CommandExecut
     }
 
     private boolean hasAnyPermission(CommandSender sender) {
-        return sender.hasPermission("playermanager.gui") ||
+        return sender.hasPermission("playermanager.notes.view") ||
+                sender.hasPermission("playermanager.notes.add") ||
+                sender.hasPermission("playermanager.notes.delete") ||
+                sender.hasPermission("playermanager.tags.view") ||
+                sender.hasPermission("playermanager.tags.manage") ||
+                sender.hasPermission("playermanager.gui") ||
                 sender.hasPermission("playermanager.reload") ||
                 sender.hasPermission("playermanager.reset") ||
                 sender.hasPermission("playermanager.ban") ||
@@ -505,7 +523,6 @@ public class PlayerManager extends JavaPlugin implements Listener, CommandExecut
                 sender.hasPermission("playermanager.teleport") ||
                 sender.hasPermission("playermanager.inventory");
     }
-
 
     public String getMessage(String key, String defaultValue) {
         return messageManager.getMessage(key, defaultValue);
@@ -532,38 +549,28 @@ public class PlayerManager extends JavaPlugin implements Listener, CommandExecut
     public void loadPlayerMenuState(Player player) {
         if (!player.hasPermission("playermanager.admin") && !player.hasPermission("playermanager.gui")) return;
         UUID uuid = player.getUniqueId();
-        String lastMenu = this.playerDataConfig.getString("admin." + uuid + ".lastOpenedMenu", "search");
-        int lastPage = this.playerDataConfig.getInt("admin." + uuid + ".lastPage", 0);
-        String lastTarget = this.playerDataConfig.getString("admin." + uuid + ".lastTarget");
+        ru.stepanyaa.playerManager.menu.MenuHistory.State saved = menuHistory == null ? null : menuHistory.get(uuid);
+        String lastMenu = saved == null ? this.playerDataConfig.getString("admin." + uuid + ".lastOpenedMenu", "search") : saved.view;
+        int lastPage = saved == null ? this.playerDataConfig.getInt("admin." + uuid + ".lastPage", 0) : saved.page;
+        String lastTarget = saved == null ? this.playerDataConfig.getString("admin." + uuid + ".lastTarget") : saved.target;
         this.playerSearchGUI.setLastOpenedMenu(uuid, lastMenu);
         this.playerSearchGUI.setLastPage(uuid, lastPage);
         this.playerSearchGUI.setLastTarget(uuid, lastTarget);
     }
 
     public void savePlayerMenuState(Player player) {
-        if (player == null || !player.isOnline() || (!player.hasPermission("playermanager.admin") && !player.hasPermission("playermanager.gui"))) return;
+        if (player == null || (!player.hasPermission("playermanager.admin") && !player.hasPermission("playermanager.gui"))) return;
         UUID uuid = player.getUniqueId();
         String lastMenu = this.playerSearchGUI.getLastOpenedMenu(uuid);
         int lastPage = this.playerSearchGUI.getLastPage(uuid);
         String lastTarget = this.playerSearchGUI.getLastTarget(uuid);
-        boolean needsSave = false;
-        String currentLastMenu = this.playerDataConfig.getString("admin." + uuid + ".lastOpenedMenu");
-        int currentLastPage = this.playerDataConfig.getInt("admin." + uuid + ".lastPage", -1);
-        String currentLastTarget = this.playerDataConfig.getString("admin." + uuid + ".lastTarget");
-        if (!Objects.equals(currentLastMenu, lastMenu) || currentLastPage != lastPage || !Objects.equals(currentLastTarget, lastTarget)) {
-            this.playerDataConfig.set("admin." + uuid + ".lastOpenedMenu", lastMenu);
-            this.playerDataConfig.set("admin." + uuid + ".lastPage", lastPage);
-            this.playerDataConfig.set("admin." + uuid + ".lastTarget", lastTarget);
-            needsSave = true;
-        }
-        if (needsSave) {
-            this.savePlayerDataConfig();
-        }
+        if (menuHistory != null) menuHistory.remember(uuid,
+                new ru.stepanyaa.playerManager.menu.MenuHistory.State(lastMenu, lastPage, lastTarget));
     }
 
     private void saveAllPlayerMenuStates() {
         for (Player player : Bukkit.getOnlinePlayers()) {
-            this.savePlayerMenuState(player);
+            if (playerSearchGUI != null) this.savePlayerMenuState(player);
         }
     }
 
@@ -645,12 +652,8 @@ public class PlayerManager extends JavaPlugin implements Listener, CommandExecut
         this.playerDataConfig.set(path + "last_logout", currentTime);
         this.playerDataConfig.set(path + "name", player.getName());
         this.savePlayerMenuState(player);
-        try {
-            this.playerDataConfig.save(playerDataFile);
-        } catch (IOException e) {
-            getLogger().severe("Failed to save player_data.yml for " + player.getName() + ": " + e.getMessage());
-            e.printStackTrace();
-        }
+        this.playerSearchGUI.forgetViewerSession(player.getUniqueId());
+        this.savePlayerDataConfig();
         if (!isAdminPlayer(player)) {
             adminUUIDs.remove(uuidStr);
         }
@@ -673,6 +676,7 @@ public class PlayerManager extends JavaPlugin implements Listener, CommandExecut
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         this.messageManager.setViewer(sender);
+        if (staffService.command(sender, args)) return true;
         if (!sender.hasPermission("playermanager.admin") && !hasAnyPermission(sender)) {
             sender.sendMessage(ChatColor.RED + getMessage("error.no-permission", "You don't have permission!"));
             return true;
@@ -683,8 +687,8 @@ public class PlayerManager extends JavaPlugin implements Listener, CommandExecut
         }
         Player admin = (Player) sender;
         if (args.length == 0) {
-            if (admin.hasPermission("playermanager.gui")) {
-                this.playerSearchGUI.openSearchGUI(admin);
+            if (admin.hasPermission("playermanager.admin") || admin.hasPermission("playermanager.gui")) {
+                this.playerSearchGUI.openLastGUIMenu(admin);
             } else {
                 admin.sendMessage(messageManager.getMessage("error.no-permission", "&cYou don't have permission!"));
             }
@@ -735,7 +739,7 @@ public class PlayerManager extends JavaPlugin implements Listener, CommandExecut
             }
 
             if (!(sender instanceof Player)) {
-                sender.sendMessage(ChatColor.RED + "This command can only be used by players.");
+                sender.sendMessage(ChatColor.RED + getMessage("error.player-only", null));
                 return true;
             }
 
@@ -991,6 +995,7 @@ public class PlayerManager extends JavaPlugin implements Listener, CommandExecut
     private void reloadPlugin(Player player) {
         this.reloadConfig();
         this.messageManager.reload();
+        if (staffService != null) staffService.reload();
         if (this.activityStatusManager != null) {
             this.activityStatusManager.reload();
         }

@@ -53,7 +53,7 @@ public class FreezeManager implements Listener {
         frozen.add(target.getUniqueId());
         if (plugin.getConfig().getBoolean("freeze.blindness", true)) {
             target.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, Integer.MAX_VALUE, 0, false, false));
-            target.addPotionEffect(new PotionEffect(PotionEffectType.SLOW, Integer.MAX_VALUE, 10, false, false));
+            target.addPotionEffect(new PotionEffect(ru.stepanyaa.playerManager.util.BukkitCompat.slowness(), Integer.MAX_VALUE, 10, false, false));
         }
         String message = plugin.getConfig().getString("freeze.message-frozen",
                 "&c&lYou have been frozen by an administrator. Do not log out!");
@@ -66,7 +66,7 @@ public class FreezeManager implements Listener {
         }
         frozen.remove(target.getUniqueId());
         target.removePotionEffect(PotionEffectType.BLINDNESS);
-        target.removePotionEffect(PotionEffectType.SLOW);
+        target.removePotionEffect(ru.stepanyaa.playerManager.util.BukkitCompat.slowness());
         String message = plugin.getConfig().getString("freeze.message-unfrozen",
                 "&a&lYou have been unfrozen.");
         target.sendMessage(ChatColor.translateAlternateColorCodes('&', message));

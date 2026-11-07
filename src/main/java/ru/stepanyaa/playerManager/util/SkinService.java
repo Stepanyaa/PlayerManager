@@ -326,6 +326,7 @@ public class SkinService {
             return "";
         }
         Object value = invoke(property, "getValue");
+        if (value == null) value = invoke(property, "value");
         return value == null ? "" : value.toString();
     }
     private String fetchFromOnlineProfile(Player player) {
@@ -339,13 +340,30 @@ public class SkinService {
                 if (properties instanceof Collection) {
                     for (Object property : (Collection<?>) properties) {
                         Object propertyName = invoke(property, "getName");
+                        if (propertyName == null) propertyName = invoke(property, "name");
                         if (propertyName != null && TEXTURES.equals(propertyName.toString())) {
                             Object value = invoke(property, "getValue");
+                            if (value == null) value = invoke(property, "value");
                             if (value != null) {
                                 return value.toString();
                             }
                         }
                     }
+                }
+                Object textures = invoke(profile, "getTextures");
+                Object skin = invoke(textures, "getSkin");
+                if (skin instanceof java.net.URL) {
+                    com.google.gson.JsonObject skinObject = new com.google.gson.JsonObject();
+                    skinObject.addProperty("url", skin.toString());
+                    Object model = invoke(textures, "getSkinModel");
+                    if (model != null && "SLIM".equals(model.toString())) {
+                        com.google.gson.JsonObject metadata = new com.google.gson.JsonObject();
+                        metadata.addProperty("model", "slim"); skinObject.add("metadata", metadata);
+                    }
+                    com.google.gson.JsonObject body = new com.google.gson.JsonObject();
+                    body.add("SKIN", skinObject);
+                    com.google.gson.JsonObject root = new com.google.gson.JsonObject(); root.add("textures", body);
+                    return java.util.Base64.getEncoder().encodeToString(root.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
                 }
             }
         } catch (Throwable ignored) {
@@ -364,6 +382,7 @@ public class SkinService {
                         if (collection instanceof Collection) {
                             for (Object property : (Collection<?>) collection) {
                                 Object value = invoke(property, "getValue");
+                                if (value == null) value = invoke(property, "value");
                                 if (value != null) {
                                     return value.toString();
                                 }
@@ -381,20 +400,11 @@ public class SkinService {
         if (meta == null) {
             return;
         }
-        if (texture != null && !texture.isEmpty()) {
-            if (applyWithPaperProfile(meta, uuid, name, texture)) {
-                return;
-            }
-            if (applyWithGameProfile(meta, uuid, name, texture)) {
-                return;
-            }
-        }
-        if (owner != null) {
-            try {
-                meta.setOwningPlayer(owner);
-            } catch (Throwable ignored) {
-            }
-        }
+        
+        if (HeadTextures.skinUrl(texture) == null) return;
+        if (HeadTextures.apply(meta, uuid, name, texture)) return;
+        if (applyWithPaperProfile(meta, uuid, name, texture)) return;
+        applyWithGameProfile(meta, uuid, name, texture);
     }
 
     private boolean applyWithPaperProfile(SkullMeta meta, UUID uuid, String name, String texture) {

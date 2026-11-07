@@ -205,7 +205,6 @@ public class JailManager {
         providers.add(provider);
     }
 
-
     public JailProvider getActiveProvider() {
         return activeProvider;
     }

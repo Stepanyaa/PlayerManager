@@ -37,6 +37,10 @@ public class DataStore {
 
     private final Object ioLock = new Object();
 
+    private ru.stepanyaa.playerManager.staff.StaffStore staffStore;
+
+    public ru.stepanyaa.playerManager.staff.StaffStore getStaffStore() { return staffStore; }
+
     private Connection connection;
     private boolean database;
     private String backend = "yaml";
@@ -66,6 +70,7 @@ public class DataStore {
         if (!database) {
             openYaml();
         }
+        staffStore = new ru.stepanyaa.playerManager.staff.StaffStore(plugin, database ? connection : null, ioLock);
         loadAll();
         migrateLegacyData();
 
@@ -111,6 +116,7 @@ public class DataStore {
             backend = "SQLite (playermanager.db)";
         } catch (Throwable throwable) {
             database = false;
+            close(connection);
             connection = null;
             plugin.getLogger().warning("SQLite is not available (" + throwable.getMessage()
                     + "), falling back to asynchronous YAML storage.");
@@ -248,6 +254,7 @@ public class DataStore {
     }
 
     public void shutdown() {
+        if (staffStore != null) staffStore.shutdown();
         closed = true;
         if (flushTaskId != -1) {
             try {

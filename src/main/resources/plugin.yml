@@ -1,13 +1,9 @@
 name: PlayerManager
-version: 2.0.0
+version: 2.1.0
 main: ru.stepanyaa.playerManager.PlayerManager
 license: MIT
-folia-supported: false
-# 1.16 keeps the plugin loadable on 1.16.5 while staying fully compatible
-# with the latest Bukkit, Spigot and Paper builds.
+folia-supported: true
 api-version: 1.16
-# Optional hooks. The plugin works without any of them, but loading after
-# them lets PlayerManager detect skins, jails and punishment backends.
 softdepend:
   - SkinsRestorer
   - Essentials
@@ -24,13 +20,18 @@ softdepend:
 commands:
  playermanager:
   description: A powerful and intuitive Minecraft plugin for efficient player management.
-  usage: /<command> <gui | reload | ip-search | reset | ban | tempban | kick | warn | mute | unban | jail | unjail | teleport | inventory> [player]
+  usage: /<command> <gui | reload | ip-search | reset | ban | tempban | kick | warn | mute | unban | jail | unjail | teleport | inventory | notes | tags> [player]
   aliases: [pm]
 permissions:
  playermanager.admin:
   description: Grants full access to all PlayerManager commands and update notifications
   default: op
   children:
+   playermanager.notes.view: true
+   playermanager.notes.add: true
+   playermanager.notes.delete: true
+   playermanager.tags.view: true
+   playermanager.tags.manage: true
    playermanager.gui: true
    playermanager.reload: true
    playermanager.ban: true
@@ -91,4 +92,23 @@ permissions:
   default: op
  playermanager.ip-search:
   description: Allows ip-search gui using PlayerManager
+  default: op
+ playermanager.notes.view:
+  description: View private player notes
+  default: op
+
+ playermanager.notes.add:
+  description: Create private player notes
+  default: op
+
+ playermanager.notes.delete:
+  description: Delete individual player notes
+  default: op
+
+ playermanager.tags.view:
+  description: View administrative player tags
+  default: op
+
+ playermanager.tags.manage:
+  description: Assign and remove player tags
   default: op

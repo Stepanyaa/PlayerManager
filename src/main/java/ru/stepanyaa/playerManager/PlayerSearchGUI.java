@@ -31,6 +31,7 @@ import ru.stepanyaa.playerManager.quit.QuitInfo;
 public class PlayerSearchGUI implements Listener, InventoryHolder {
     private final PlayerManager plugin;
     private Inventory inventory;
+    private final Set<Inventory> guiInventories = Collections.newSetFromMap(new ConcurrentHashMap<Inventory, Boolean>());
     private final Map<Integer, PlayerResult> slotMap = new ConcurrentHashMap<>();
     private int currentPage = 0;
     private String currentSearch = "";
@@ -73,7 +74,7 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
         this.lastPage = new ConcurrentHashMap<>();
         this.lastTarget = new ConcurrentHashMap<>();
         this.plugin = plugin;
-        this.inventory = Bukkit.createInventory(this, 54, plugin.getMessage("gui.title", "Player Management"));
+        this.inventory = createGuiInventory(54, plugin.getMessage("gui.title", "Player Management"));
     }
 
     public void openLastGUIMenu(Player admin) {
@@ -145,7 +146,7 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
             admin.sendMessage(ChatColor.RED + plugin.getMessage("error.no-permission", "You don't have permission!"));
             return;
         }
-        this.inventory = Bukkit.createInventory(this, 54, plugin.getMessage("gui.title", "Player Management"));
+        this.inventory = createGuiInventory(54, plugin.getMessage("gui.title", "Player Management"));
         ItemStack loadingItem = new ItemStack(Material.REDSTONE);
         ItemMeta loadingMeta = loadingItem.getItemMeta();
         if (loadingMeta != null) {
@@ -611,7 +612,7 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
             player.sendMessage(ChatColor.RED + plugin.getMessage("error.no-permission", "You don't have permission!"));
             return;
         }
-        Inventory playerMenu = Bukkit.createInventory(this, 27, plugin.getMessage("gui.player-menu-prefix", "Player Menu: ") + ChatColor.YELLOW + result.name);
+        Inventory playerMenu = createGuiInventory(27, plugin.getMessage("gui.player-menu-prefix", "Player Menu: ") + ChatColor.YELLOW + result.name);
         ItemStack headItem = createPlayerHead(result);
         playerMenu.setItem(4, headItem);
         ItemStack infoItem = new ItemStack(Material.BOOK);
@@ -682,7 +683,7 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
             player.sendMessage(ChatColor.RED + plugin.getMessage("error.player-info-actions-disabled", "Player Info & Actions is disabled in config!"));
             return;
         }
-        Inventory playerInfoGUI = Bukkit.createInventory(this, 27, plugin.getMessage("gui.player-info-prefix", "Player Info: ") + ChatColor.YELLOW + result.name);
+        Inventory playerInfoGUI = createGuiInventory(27, plugin.getMessage("gui.player-info-prefix", "Player Info: ") + ChatColor.YELLOW + result.name);
         ItemStack headItem = createPlayerHead(result);
         playerInfoGUI.setItem(4, headItem);
 
@@ -747,7 +748,7 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
             player.sendMessage(ChatColor.RED + plugin.getMessage("error.no-permission", "You don't have permission!"));
             return;
         }
-        Inventory gamemodeGUI = Bukkit.createInventory(this, 27, plugin.getMessage("gui.gamemode-prefix", "Change Gamemode: ") + ChatColor.YELLOW + result.name);
+        Inventory gamemodeGUI = createGuiInventory(27, plugin.getMessage("gui.gamemode-prefix", "Change Gamemode: ") + ChatColor.YELLOW + result.name);
         ItemStack headItem = createPlayerHead(result);
         gamemodeGUI.setItem(4, headItem);
 
@@ -793,7 +794,7 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
             player.sendMessage(ChatColor.RED + plugin.getMessage("error.no-permission", "You don't have permission!"));
             return;
         }
-        Inventory confirmGUI = Bukkit.createInventory(this, 27, plugin.getMessage("gui.confirm-prefix", "Confirm Creative: ") + ChatColor.YELLOW + result.name);
+        Inventory confirmGUI = createGuiInventory(27, plugin.getMessage("gui.confirm-prefix", "Confirm Creative: ") + ChatColor.YELLOW + result.name);
         ItemStack headItem = createPlayerHead(result);
         confirmGUI.setItem(4, headItem);
 
@@ -843,7 +844,7 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
             player.sendMessage(ChatColor.RED + plugin.getMessage("error.cannot-target-admin", "You cannot target another admin."));
             return;
         }
-        Inventory punishmentGUI = Bukkit.createInventory(this, 27, plugin.getMessage("gui.punishment-prefix", "Punishments: ") + ChatColor.YELLOW + result.name);
+        Inventory punishmentGUI = createGuiInventory(27, plugin.getMessage("gui.punishment-prefix", "Punishments: ") + ChatColor.YELLOW + result.name);
         ItemStack headItem = createPlayerHead(result);
         punishmentGUI.setItem(4, headItem);
 
@@ -941,7 +942,7 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
             return;
         }
 
-        this.inventory = Bukkit.createInventory(this, 27, plugin.getMessage("gui.jail-prefix", "Jail: ") + result.name);
+        this.inventory = createGuiInventory(27, plugin.getMessage("gui.jail-prefix", "Jail: ") + result.name);
         ItemStack headItem = createPlayerHead(result);
         inventory.setItem(4, headItem);
 
@@ -984,7 +985,7 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
     }
 
     private void openMuteDurationGUI(Player player, PlayerResult result) {
-        this.inventory = Bukkit.createInventory(this, 27, plugin.getMessage("gui.mute-duration-title", "Mute Duration: ") + result.name);
+        this.inventory = createGuiInventory(27, plugin.getMessage("gui.mute-duration-title", "Mute Duration: ") + result.name);
 
         ItemStack[] durations = new ItemStack[8];
         String[] durationKeys = {"1h", "12h", "1d", "3d", "7d", "14d", "permanent", "custom"};
@@ -1020,7 +1021,7 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
     }
 
     private void openWarnDurationGUI(Player player, PlayerResult result) {
-        this.inventory = Bukkit.createInventory(this, 27, plugin.getMessage("gui.warn-duration-title", "Warn Duration: ") + result.name);
+        this.inventory = createGuiInventory(27, plugin.getMessage("gui.warn-duration-title", "Warn Duration: ") + result.name);
 
         ItemStack[] durations = new ItemStack[8];
         String[] durationKeys = {"1h", "12h", "1d", "3d", "7d", "14d", "permanent", "custom"};
@@ -1056,7 +1057,7 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
     }
 
     private void openBanDurationGUI(Player player, PlayerResult result) {
-        Inventory banDurationGUI = Bukkit.createInventory(this, 27, plugin.getMessage("gui.ban-duration-title", "Ban Duration: ") + ChatColor.YELLOW + result.name);
+        Inventory banDurationGUI = createGuiInventory(27, plugin.getMessage("gui.ban-duration-title", "Ban Duration: ") + ChatColor.YELLOW + result.name);
 
         ItemStack[] durations = new ItemStack[8];
         String[] durationKeys = {"1h", "12h", "1d", "3d", "7d", "14d", "permanent", "custom"};
@@ -1172,7 +1173,7 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
         }
         plugin.getPlayerDataConfig().set("admin." + player.getUniqueId() + ".pending_ban_duration", duration);
         plugin.savePlayerDataConfig();
-        inventory = Bukkit.createInventory(this, 27, plugin.getMessage("gui.ban-reason-title", "Select Ban Reason"));
+        inventory = createGuiInventory(27, plugin.getMessage("gui.ban-reason-title", "Select Ban Reason"));
         setLastOpenedMenu(player.getUniqueId(), "ban_reason");
         setLastTarget(player.getUniqueId(), result.uuid);
         setPlayerMenuTarget(player.getUniqueId(), result);
@@ -1235,7 +1236,7 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
     }
 
     private void openMuteReasonGUI(Player player, PlayerResult result, String duration) {
-        this.inventory = Bukkit.createInventory(this, 27, plugin.getMessage("gui.mute-reason-title", "Mute Reason: ") + result.name);
+        this.inventory = createGuiInventory(27, plugin.getMessage("gui.mute-reason-title", "Mute Reason: ") + result.name);
 
         ItemStack[] reasons = new ItemStack[6];
         String[] reasonKeys = {"insult", "spam_flood", "advertising", "conflict_incitement", "cyberbullying", "custom"};
@@ -1272,7 +1273,7 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
     }
 
     private void openWarnReasonGUI(Player player, PlayerResult result, String duration) {
-        this.inventory = Bukkit.createInventory(this, 27, plugin.getMessage("gui.warn-reason-title", "Warn Reason: ") + result.name);
+        this.inventory = createGuiInventory(27, plugin.getMessage("gui.warn-reason-title", "Warn Reason: ") + result.name);
 
         ItemStack[] reasons = new ItemStack[5];
         String[] reasonKeys = {"griefing", "disrespect_staff", "chat_rule_violation", "private_message_advertising", "custom"};
@@ -1313,7 +1314,7 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
             player.sendMessage(ChatColor.RED + plugin.getMessage("error.player-offline", "Player is offline. Kick requires online player."));
             return;
         }
-        Inventory kickReasonGUI = Bukkit.createInventory(this, 27, plugin.getMessage("gui.kick-reason-prefix", "Kick Reason: ") + ChatColor.YELLOW + result.name);
+        Inventory kickReasonGUI = createGuiInventory(27, plugin.getMessage("gui.kick-reason-prefix", "Kick Reason: ") + ChatColor.YELLOW + result.name);
         ItemStack headItem = createPlayerHead(result);
         kickReasonGUI.setItem(4, headItem);
 
@@ -1418,7 +1419,7 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
     public void onInventoryClick(InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player)) return;
         Player player = (Player) event.getWhoClicked();
-        if (!(event.getInventory().getHolder() instanceof PlayerSearchGUI)) return;
+        if (!isGuiInventory(event.getInventory())) return;
         plugin.useLanguageOf(player);
 
         event.setCancelled(true);
@@ -2356,7 +2357,7 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
             player.sendMessage(ChatColor.RED + plugin.getMessage("error.punishment-system-disabled", "Punishment system is disabled!"));
             return;
         }
-        inventory = Bukkit.createInventory(this, 27, plugin.getMessage("gui.ban-type-title", "Select Ban Type"));
+        inventory = createGuiInventory(27, plugin.getMessage("gui.ban-type-title", "Select Ban Type"));
         setLastOpenedMenu(player.getUniqueId(), "ban_type");
         setLastTarget(player.getUniqueId(), result.uuid);
         setPlayerMenuTarget(player.getUniqueId(), result);
@@ -2437,7 +2438,7 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
             player.sendMessage(ChatColor.RED + plugin.getMessage("error.punishment-system-disabled", "Punishment system is disabled!"));
             return;
         }
-        inventory = Bukkit.createInventory(this, 27, plugin.getMessage("gui.ban-reason-title", "Select Ban Reason"));
+        inventory = createGuiInventory(27, plugin.getMessage("gui.ban-reason-title", "Select Ban Reason"));
         setLastOpenedMenu(player.getUniqueId(), "ban_reason");
         setLastTarget(player.getUniqueId(), result.uuid);
         setPlayerMenuTarget(player.getUniqueId(), result);
@@ -2610,6 +2611,16 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
         }
     }
 
+    private Inventory createGuiInventory(int size, String title) {
+        Inventory created = Bukkit.createInventory(this, size, title);
+        guiInventories.add(created);
+        return created;
+    }
+
+    private boolean isGuiInventory(Inventory inventory) {
+        return inventory != null && guiInventories.contains(inventory);
+    }
+
     public Inventory getInventory() {
         return this.inventory;
     }
@@ -2622,7 +2633,7 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
                 Player player = Bukkit.getPlayer(playerId);
                 if (player == null || !player.isOnline() || (!player.hasPermission("playermanager.admin") && !player.hasPermission("playermanager.gui"))) {
                     iterator.remove();
-                } else if (ru.stepanyaa.playerManager.util.BukkitCompat.topInventory(player.getOpenInventory()).getHolder() instanceof PlayerSearchGUI) {
+                } else if (isGuiInventory(ru.stepanyaa.playerManager.util.BukkitCompat.topInventory(player.getOpenInventory()))) {
                     String currentMenu = lastOpenedMenu.getOrDefault(player.getUniqueId(), "search");
                     PlayerResult result = playerMenuTargets.get(player.getUniqueId());
                     if (currentMenu.equals("search")) {
@@ -2691,7 +2702,7 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
             List<PlayerResult> results = getSearchResults(player, "");
             Bukkit.getScheduler().runTask(plugin, () -> {
                 if (player.isOnline()) {
-                    this.inventory = Bukkit.createInventory(this, 54, plugin.getMessage("gui.title", "Player Management"));
+                    this.inventory = createGuiInventory(54, plugin.getMessage("gui.title", "Player Management"));
                     setupSearchGUI(player, results);
                     player.openInventory(this.inventory);
                     playersInGUI.add(player.getUniqueId());
@@ -2919,7 +2930,7 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
 
     @EventHandler
     public void onInventoryDrag(org.bukkit.event.inventory.InventoryDragEvent event) {
-        if (ru.stepanyaa.playerManager.util.BukkitCompat.topInventory(event.getView()).getHolder() instanceof PlayerSearchGUI) event.setCancelled(true);
+        if (isGuiInventory(ru.stepanyaa.playerManager.util.BukkitCompat.topInventory(event.getView()))) event.setCancelled(true);
     }
 
     public void addPendingAction(UUID uuid, ChatAction action) {
@@ -2932,7 +2943,7 @@ public class PlayerSearchGUI implements Listener, InventoryHolder {
     public void onInventoryClose(InventoryCloseEvent event) {
         if (event.getPlayer() instanceof Player) {
             Player player = (Player) event.getPlayer();
-            if (event.getInventory().getHolder() instanceof PlayerSearchGUI) {
+            if (guiInventories.remove(event.getInventory())) {
                 playersInGUI.remove(player.getUniqueId());
                 pendingActions.remove(player.getUniqueId());
             }

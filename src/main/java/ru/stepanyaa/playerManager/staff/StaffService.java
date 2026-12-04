@@ -22,6 +22,7 @@ public final class StaffService implements Listener {
     private final StaffStore store;
     private final Map<UUID, Input> inputs = new ConcurrentHashMap<>();
     private final Map<UUID, Long> requests = new HashMap<>();
+    private final Map<Inventory, Menu> menus = Collections.synchronizedMap(new IdentityHashMap<Inventory, Menu>());
     private final Set<UUID> writes = new HashSet<>();
     private volatile boolean stopped;
     private long sequence;
@@ -81,7 +82,7 @@ public final class StaffService implements Listener {
         for (Player p : Bukkit.getOnlinePlayers()) {
             cancel(p, "cancelled");
             requests.remove(p.getUniqueId());
-            if (ru.stepanyaa.playerManager.util.BukkitCompat.topInventory(p.getOpenInventory()).getHolder() instanceof Menu) p.closeInventory();
+            if (menus.containsKey(ru.stepanyaa.playerManager.util.BukkitCompat.topInventory(p.getOpenInventory()))) p.closeInventory();
         }
     }
     private boolean enabled(String feature) {
@@ -170,6 +171,7 @@ public final class StaffService implements Listener {
         Menu m = new Menu(viewer.getUniqueId(), target, kind, page);
         String t = message(viewer, title, "player", name(target), "page", String.valueOf(page + 1));
         m.inventory = Bukkit.createInventory(m, 54, t.length() > 64 ? t.substring(0, 64) : t);
+        menus.put(m.inventory, m);
         for (int i = 36; i < 54; i++) m.inventory.setItem(i, item(Material.GRAY_STAINED_GLASS_PANE, " ", Collections.emptyList()));
         m.inventory.setItem(49, button(viewer, Material.ARROW, "back"));
         return m;
@@ -302,11 +304,11 @@ public final class StaffService implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST)
     public void click(InventoryClickEvent event) {
         Inventory top = ru.stepanyaa.playerManager.util.BukkitCompat.topInventory(event.getView());
-        if (!(top.getHolder() instanceof Menu)) return;
+        Menu m = menus.get(top);
+        if (m == null) return;
         event.setCancelled(true);
         if (!(event.getWhoClicked() instanceof Player)) return;
         Player p = (Player)event.getWhoClicked();
-        Menu m = (Menu)top.getHolder();
         if (!m.viewer.equals(p.getUniqueId()) || m.inventory != top || m.used
                 || event.getRawSlot() < 0 || event.getRawSlot() >= top.getSize()
                 || event.getClick() != ClickType.LEFT && event.getClick() != ClickType.RIGHT) return;
@@ -354,11 +356,11 @@ public final class StaffService implements Listener {
     }
     @EventHandler(priority = EventPriority.HIGHEST)
     public void drag(InventoryDragEvent event) {
-        if (ru.stepanyaa.playerManager.util.BukkitCompat.topInventory(event.getView()).getHolder() instanceof Menu) event.setCancelled(true);
+        if (menus.containsKey(ru.stepanyaa.playerManager.util.BukkitCompat.topInventory(event.getView()))) event.setCancelled(true);
     }
     @EventHandler
     public void close(InventoryCloseEvent event) {
-        if (event.getInventory().getHolder() instanceof Menu) requests.remove(event.getPlayer().getUniqueId());
+        if (menus.remove(event.getInventory()) != null) requests.remove(event.getPlayer().getUniqueId());
     }
     public boolean isInputActive(UUID id) { return inputs.containsKey(id); }
     public boolean isWriting(UUID id) { return writes.contains(id); }
@@ -571,6 +573,7 @@ public final class StaffService implements Listener {
         stopped = true;
         for (Input input : inputs.values()) if (input.timeout != null) input.timeout.cancel();
         inputs.clear(); requests.clear(); writes.clear();
-        for (Player p : Bukkit.getOnlinePlayers()) if (ru.stepanyaa.playerManager.util.BukkitCompat.topInventory(p.getOpenInventory()).getHolder() instanceof Menu) p.closeInventory();
+        for (Player p : Bukkit.getOnlinePlayers()) if (menus.containsKey(ru.stepanyaa.playerManager.util.BukkitCompat.topInventory(p.getOpenInventory()))) p.closeInventory();
+        menus.clear();
     }
 }

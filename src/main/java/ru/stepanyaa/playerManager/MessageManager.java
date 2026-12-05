@@ -32,8 +32,8 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public class MessageManager {
 
-    private static final String MODRINTH_API_URL = "https://api.modrinth.com/v2/project/player_manager/version";
-    private static final String CURRENT_VERSION = "2.1.0";
+    private static final String MODRINTH_API_URL = "https://api.modrinth.com/v2/project/playermanager/version";
+    private static final String CURRENT_VERSION = "2.1.1";
     private static final String[] SUPPORTED_LOCALES =
             {"en_us", "ru_ru", "de_de", "fr_fr", "tr_tr", "pl_pl", "pt_br"};
     private static final Map<String, String> LEGACY_FILES = new LinkedHashMap<>();

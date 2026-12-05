@@ -461,7 +461,7 @@ language:
   forced: '&7Язык задан сервером: &f%locale%'
   name: Русский
   unknown-locale: '&7Неизвестная локаль &f%locale%&7, используется &f%fallback%'
-version: 2.1.0
+version: 2.1.1
 staff:
   loading: '&7Загрузка…'
   back: '&cНазад'

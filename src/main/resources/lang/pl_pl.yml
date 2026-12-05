@@ -461,7 +461,7 @@ language:
   forced: '&7Language is forced by the server: &f%locale%'
   name: Polski
   unknown-locale: '&7Unknown client locale &f%locale%&7, using &f%fallback%'
-version: 2.1.0
+version: 2.1.1
 staff:
   loading: '&7Ładowanie…'
   back: '&cWstecz'

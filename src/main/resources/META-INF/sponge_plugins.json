@@ -8,7 +8,7 @@
     {
       "id": "playermanager",
       "name": "PlayerManager",
-      "version": "2.1.0",
+      "version": "2.1.1",
       "entrypoint": "ru.stepanyaa.playerManager.portable.SpongeNativePlugin",
       "description": "Native PlayerManager platform adapter",
       "dependencies": [

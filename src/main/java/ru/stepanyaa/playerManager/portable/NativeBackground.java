@@ -104,7 +104,7 @@ public final class NativeBackground implements AutoCloseable {
         HttpURLConnection connection = (HttpURLConnection) new URL(address).openConnection();
         connection.setConnectTimeout(5000);
         connection.setReadTimeout(5000);
-        connection.setRequestProperty("User-Agent", "PlayerManager/2.1.0-platform-port");
+        connection.setRequestProperty("User-Agent", "PlayerManager/2.1.1-platform-port");
         connection.setInstanceFollowRedirects(false);
         try {
             int code = connection.getResponseCode();

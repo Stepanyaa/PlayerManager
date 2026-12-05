@@ -1,3 +1,4 @@
+
 package ru.stepanyaa.playerManager.inventory;
 
 import org.bukkit.Bukkit;
@@ -18,11 +19,11 @@ import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.util.io.BukkitObjectInputStream;
 import org.bukkit.util.io.BukkitObjectOutputStream;
-import org.yaml.snakeyaml.external.biz.base64Coder.Base64Coder;
 import ru.stepanyaa.playerManager.storage.DataStore;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.util.Base64;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -282,6 +283,7 @@ public class OfflineInventoryManager implements Listener {
         }
         runnable.run();
     }
+
     public String encode(ItemStack[] items) {
         return serialize(items);
     }
@@ -303,7 +305,7 @@ public class OfflineInventoryManager implements Listener {
                 output.writeObject(item);
             }
             output.flush();
-            return Base64Coder.encodeLines(buffer.toByteArray());
+            return Base64.getMimeEncoder().encodeToString(buffer.toByteArray());
         } catch (Throwable throwable) {
             plugin.getLogger().log(Level.WARNING, "Could not serialize an inventory", throwable);
             return null;
@@ -318,7 +320,9 @@ public class OfflineInventoryManager implements Listener {
         }
         BukkitObjectInputStream input = null;
         try {
-            ByteArrayInputStream buffer = new ByteArrayInputStream(Base64Coder.decodeLines(encoded));
+            ByteArrayInputStream buffer = new ByteArrayInputStream(
+                    Base64.getMimeDecoder().decode(encoded)
+            );
             input = new BukkitObjectInputStream(buffer);
             int length = input.readInt();
             if (length < 0 || length > 128) {

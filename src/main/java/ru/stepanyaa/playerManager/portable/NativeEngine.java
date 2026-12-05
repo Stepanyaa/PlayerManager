@@ -39,7 +39,7 @@ public final class NativeEngine implements AutoCloseable {
         cleanupAt = System.currentTimeMillis();
         if (Boolean.parseBoolean(String.valueOf(messages.setting("check-updates", true))))
             background.updates(
-                    "2.1.0",
+                    "2.1.1",
                     version -> {
                         latestVersion = version;
                         for (UUID id : platform.online())

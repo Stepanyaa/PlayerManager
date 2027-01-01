@@ -1,5 +1,5 @@
 name: PlayerManager
-version: 2.1.1
+version: 2.1.2
 main: ru.stepanyaa.playerManager.PlayerManager
 license: MIT
 folia-supported: true

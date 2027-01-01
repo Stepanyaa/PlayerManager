@@ -192,7 +192,10 @@ public final class SpongeNativePlugin implements NativePlatform, Command.Raw {
         if (!(value instanceof org.spongepowered.api.profile.GameProfile))
             throw new IllegalStateException("Missing authenticated profile");
         UUID id = ((org.spongepowered.api.profile.GameProfile) value).uniqueId();
-        if (engine().banned(id, event.connection().address().getAddress().getHostAddress())) {
+        String address = event.connection() != null && event.connection().address() != null
+                ? event.connection().address().getAddress().getHostAddress()
+                : "unknown";
+        if (engine().banned(id, address)) {
             event.setCancelled(true);
             event.setMessage(component(engine().denialMessage()));
         }

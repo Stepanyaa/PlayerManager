@@ -6,7 +6,7 @@
 
     <groupId>ru.stepanyaa</groupId>
     <artifactId>PlayerManager</artifactId>
-    <version>2.1.1</version>
+    <version>2.1.2</version>
     <packaging>jar</packaging>
 
     <name>PlayerManager</name>
@@ -113,7 +113,7 @@
     </dependencies>
 
     <build>
-        <finalName>PlayerManager-2.1.1</finalName>
+        <finalName>PlayerManager-2.1.2</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

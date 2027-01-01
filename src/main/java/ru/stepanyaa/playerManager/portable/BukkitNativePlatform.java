@@ -465,7 +465,8 @@ public final class BukkitNativePlatform
 
     @EventHandler
     public void login(AsyncPlayerPreLoginEvent event) {
-        if (engine.banned(event.getUniqueId(), event.getAddress().getHostAddress()))
+        String address = event.getAddress() != null ? event.getAddress().getHostAddress() : "unknown";
+        if (engine.banned(event.getUniqueId(), address))
             event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_BANNED, engine.denialMessage());
     }
 
@@ -773,7 +774,7 @@ public final class BukkitNativePlatform
 
         public String address() {
             return player().getAddress() == null
-                    ? null
+                    ? "unknown"
                     : player().getAddress().getAddress().getHostAddress();
         }
 

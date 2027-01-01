@@ -130,7 +130,7 @@ public class PlayerManagerIpGUI implements InventoryHolder, Listener {
         for (String uuid : playersSection.getKeys(false)) {
             try {
                 String ip = plugin.getPlayerDataConfig().getString("players." + uuid + ".ip", "");
-                if (ip == null || ip.trim().isEmpty() || ip.equals("Unknown")) {
+                if (ip == null || ip.isEmpty() || ip.equals("Unknown")) {
                     plugin.getLogger().warning("Invalid or missing IP for UUID " + uuid);
                     continue;
                 }
@@ -362,7 +362,8 @@ public class PlayerManagerIpGUI implements InventoryHolder, Listener {
 
         for (String uuid : playersSection.getKeys(false)) {
             try {
-                if (ip.equals(plugin.getPlayerDataConfig().getString("players." + uuid + ".ip", ""))) {
+                String storedIp = plugin.getPlayerDataConfig().getString("players." + uuid + ".ip", "");
+                if (ip.equals(storedIp)) {
                     String name = plugin.getPlayerDataConfig().getString("players." + uuid + ".name", "");
                     long lastActivity = Math.max(
                             plugin.getPlayerDataConfig().getLong("players." + uuid + ".last_login", 0L),

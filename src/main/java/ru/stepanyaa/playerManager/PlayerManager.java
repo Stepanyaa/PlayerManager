@@ -592,7 +592,11 @@ public class PlayerManager extends JavaPlugin implements Listener, CommandExecut
         }
         this.playerDataConfig.set(path + "last_login", System.currentTimeMillis());
         this.playerDataConfig.set(path + "name", player.getName());
-        this.playerDataConfig.set(path + "ip", player.getAddress().getAddress().getHostAddress());
+        String ip = null;
+        if (player.getAddress() != null && player.getAddress().getAddress() != null) {
+            ip = player.getAddress().getAddress().getHostAddress();
+        }
+        this.playerDataConfig.set(path + "ip", ip != null ? ip : "unknown");
         boolean storedBanned = this.playerDataConfig.getBoolean(path + "banned", false);
         boolean isBanned = player.isBanned();
         if (storedBanned != isBanned) {
@@ -620,9 +624,6 @@ public class PlayerManager extends JavaPlugin implements Listener, CommandExecut
         this.updatePlayerDataOnJoin(event.getPlayer());
         this.loadPlayerMenuState(event.getPlayer());
         String name = event.getPlayer().getName().toLowerCase();
-        if (player.getAddress() != null) {
-            this.playerDataConfig.set(path + "ip", player.getAddress().getAddress().getHostAddress());
-        }
         if (!cachedPlayerNames.contains(name)) {
             cachedPlayerNames.add(name);
             cachedPlayerNames.sort(String.CASE_INSENSITIVE_ORDER);

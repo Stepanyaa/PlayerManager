@@ -2,7 +2,7 @@
 
 *A powerful and intuitive Minecraft plugin for efficient player management.*
 
-## PlayerManager v2.1.1 is out! 🚀
+## PlayerManager v2.1.2 is out! 🚀
 
 ![Paper](https://img.shields.io/badge/Paper-1.16.1--26.x-success?logo=minecraft) 
 ![Spigot](https://img.shields.io/badge/Spigot-1.16.1--26.x-success?logo=minecraft)
